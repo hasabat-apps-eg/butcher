@@ -16,7 +16,7 @@
 
   /* ---------------- state ---------------- */
   function blank() {
-    return { sales: [], purchases: [], expenses: [], items: DEFAULT_ITEMS.slice(), types: DEFAULT_TYPES.slice(), min: {}, seq: 1 };
+    return { sales: [], purchases: [], expenses: [], items: DEFAULT_ITEMS.slice(), types: DEFAULT_TYPES.slice(), min: {}, seq: 1, payments: [] };
   }
   function load() {
     try {
@@ -30,6 +30,7 @@
       s.items = Array.isArray(s.items) && s.items.length ? s.items : DEFAULT_ITEMS.slice();
       s.types = Array.isArray(s.types) && s.types.length ? s.types : DEFAULT_TYPES.slice();
       s.min = (s.min && typeof s.min === 'object') ? s.min : {};
+      s.payments = Array.isArray(s.payments) ? s.payments : [];
       s.seq = typeof s.seq === 'number' ? s.seq : 1;
       return s;
     } catch (e) { return blank(); }
@@ -137,7 +138,7 @@
   }
 
   /* ---------------- navigation ---------------- */
-  var VIEWS = ['home', 'ops', 'reports', 'stock', 'more', 'debt'];
+  var VIEWS = ['home', 'ops', 'reports', 'stock', 'more', 'debt', 'statement'];
   var view = 'home';
   function show(v) {
     if (VIEWS.indexOf(v) === -1) v = 'home';
@@ -169,7 +170,7 @@
     $('#home-month-sales').textContent = money(mon.sales);
     $('#home-month-exp').textContent = money(mon.exp);
     $('#home-month-profit').textContent = money(mon.profit);
-    $('#home-credit-out').textContent = money(openDebtTotal('out'));
+    $('#home-credit-out').textContent = money(debtsTotalOut());
     $('#home-credit-in').textContent = money(openDebtTotal('in'));
 
     var low = lowItems();
@@ -258,7 +259,7 @@
       return '<div class="top-row"><span class="nm">' + esc(x.name) + '</span><span class="bar-bg"><span class="bar-fill" style="width:' + Math.round(x.v / tmax * 100) + '%"></span></span><span class="val">' + money(x.v) + '</span></div>';
     }).join('') : '<div class="empty">مفيش مبيعات لسه.</div>';
 
-    var debit = openDebtTotal('out');
+    var debit = debtsTotalOut();
     var credit = openDebtTotal('in');
     $('#rep-debit').textContent = money(debit);
     $('#rep-credit').textContent = money(credit);
@@ -277,7 +278,7 @@
     lines.push('المصاريف: ' + money(t.exp));
     lines.push('المكسب: ' + money(t.profit));
     lines.push('');
-    lines.push('ليك عند الناس: ' + money(openDebtTotal('out')));
+    lines.push('ليك عند الناس: ' + money(debtsTotalOut()));
     lines.push('عليك للموردين: ' + money(openDebtTotal('in')));
     lines.push('');
     lines.push('المخزون:');
@@ -292,26 +293,30 @@
   /* ---------------- debt ---------------- */
   var debtSide = 'out';
   function renderDebt() {
-    var rows = openDebts(debtSide);
-    var out = debtSide === 'out';
-    $('#debt-title').textContent = out ? 'ليك عند الناس' : 'عليك للموردين';
-    $('#debt-sub').textContent = out ? 'إجمالي الآجل اللي لسه متحصّلش' : 'إجمالي الآجل اللي لسه متدفعش';
-    $('#debt-total').textContent = money(openDebtTotal(debtSide));
-    $('#debt-note').textContent = rows.length + (out ? ' بيعة آجلة' : ' عملية شراء آجلة');
+    if (debtSide === 'in') { renderDebtIn(); return; }
+    renderDebtOut();
+  }
+  function renderDebtIn() {
+    var rows = openDebts('in');
+    $('#debt-title').textContent = 'عليك للموردين';
+    $('#debt-sub').textContent = 'إجمالي الآجل اللي لسه متدفعش';
+    $('#debt-total').textContent = money(openDebtTotal('in'));
+    $('#debt-note').textContent = rows.length + ' عملية شراء آجلة';
+    var card = $('#debt-settled-card'); if (card) card.hidden = true;
     if (!rows.length) {
-      $('#debt-list').innerHTML = '<div class="empty">' + (out ? 'مفيش فلوس آجلة عند الناس.' : 'مفيش فلوس عليك للموردين.') + '</div>';
+      $('#debt-list').innerHTML = '<div class="empty">مفيش فلوس عليك للموردين.</div>';
       return;
     }
     $('#debt-list').innerHTML = rows.map(function (e) {
-      var nm = nameOf(e, debtSide);
-      return '<div class="op" data-id="' + esc(e.id) + '" data-kind="' + (out ? 'sales' : 'purchases') + '">' +
-        '<div class="op-ico ' + (out ? 'sales' : 'purchases') + '">' + (out ? '↑' : '↓') + '</div>' +
+      var nm = e.supplier || 'مورد بدون اسم';
+      return '<div class="op" data-id="' + esc(e.id) + '" data-kind="purchases">' +
+        '<div class="op-ico purchases">↓</div>' +
         '<div class="op-main">' +
-          '<div class="debt-name">' + esc(nm || (out ? 'عميل بدون اسم' : 'مورد بدون اسم')) + '</div>' +
+          '<div class="debt-name">' + esc(nm) + '</div>' +
           '<div class="debt-sub">' + esc(e.item) + ' · ' + qty(e.qty) + ' × ' + money(e.price) + ' · ' + dmy(e.date) + '</div>' +
         '</div>' +
-        '<div class="op-amt ' + (out ? 'in' : 'out') + '">' + money(e.total) + '</div>' +
-        '<button class="btn-settle' + (out ? '' : ' in') + '" data-settle="' + esc(e.id) + '" data-side="' + debtSide + '">' + (out ? 'تحصّلت' : 'دفعت') + '</button>' +
+        '<div class="op-amt out">' + money(e.total) + '</div>' +
+        '<button class="btn-settle in" data-settle="' + esc(e.id) + '" data-side="in">دفعت</button>' +
         '</div>';
     }).join('');
   }
@@ -541,6 +546,15 @@
     L.push(csvRow(['التاريخ', 'التصنيف', 'المبلغ', 'ملاحظات']));
     listOf('expenses').forEach(function (e) { L.push(csvRow([dmy(e.date), e.type, e.amount, e.note || ''])); });
     L.push('');
+    L.push(csvRow(['الديون (آجل على العملاء)']));
+    L.push(csvRow(['العميل', 'إجمالي الآجل', 'المدفوع', 'الباقي']));
+    buildParties().forEach(function (p) { L.push(csvRow([p.name, p.credit, p.paid, p.balance])); });
+    L.push(csvRow(['إجمالي اللي ليك', debtsTotalOut()]));
+    L.push('');
+    L.push(csvRow(['الدفعات']));
+    L.push(csvRow(['التاريخ', 'العميل', 'المبلغ', 'ملاحظات']));
+    (state.payments || []).forEach(function (pm) { L.push(csvRow([dmy(pm.date), pm.party || '', pm.amount, pm.note || ''])); });
+    L.push('');
     L.push(csvRow(['المخزون']));
     L.push(csvRow(['الصنف', 'اتشرى', 'اتباع', 'الباقي', 'أقل حد']));
     state.items.forEach(function (i) {
@@ -577,7 +591,8 @@
           sales: d.sales, purchases: d.purchases, expenses: d.expenses,
           items: Array.isArray(d.items) && d.items.length ? d.items : DEFAULT_ITEMS.slice(),
           types: Array.isArray(d.types) && d.types.length ? d.types : DEFAULT_TYPES.slice(),
-          min: d.min || {}, seq: d.seq || 1
+          min: d.min || {}, seq: d.seq || 1,
+          payments: Array.isArray(d.payments) ? d.payments : []
         };
         save();
         var mm = readMeta(); mm.lastRestore = today(); writeMeta(mm);
@@ -585,6 +600,205 @@
       } catch (e) { window.alert('الملف مش مقروء.'); }
     };
     r.readAsText(file);
+  }
+
+
+  /* ---------------- الديون: الأطراف والدفعات ---------------- */
+  var NO_NAME = 'عميل بدون اسم';
+  var openPartyKey = '', payKey = '', stmtKey = '', pendingPayDel = '';
+  function pkey(name) { return String(name == null ? '' : name).trim(); }
+  function plabel(k) { return k || NO_NAME; }
+  function creditEntries() { return listOf('sales').filter(function (e) { return e.pay === 'آجل'; }); }
+  function lineDesc(e) { return e.item + ' · ' + qty(e.qty) + ' × ' + money(e.price); }
+  function buildParties() {
+    var map = {}, order = [];
+    function slot(k) {
+      if (!map[k]) { map[k] = { key: k, name: plabel(k), credit: 0, paid: 0, entries: [], payments: [] }; order.push(k); }
+      return map[k];
+    }
+    creditEntries().forEach(function (e) {
+      var p = slot(pkey(e.customer));
+      p.entries.push(e);
+      p.credit += Number(e.total) || 0;
+      if (e.settled) p.paid += Number(e.total) || 0;
+    });
+    (state.payments || []).forEach(function (pm) {
+      var p = slot(pkey(pm.party));
+      p.payments.push(pm);
+      p.paid += Number(pm.amount) || 0;
+    });
+    return order.map(function (k) {
+      var p = map[k];
+      p.credit = Math.round(p.credit * 100) / 100;
+      p.paid = Math.round(p.paid * 100) / 100;
+      p.balance = Math.round((p.credit - p.paid) * 100) / 100;
+      if (p.balance < 0) p.balance = 0;
+      return p;
+    });
+  }
+  function partyByKey(k) {
+    var all = buildParties();
+    for (var i = 0; i < all.length; i++) if (all[i].key === k) return all[i];
+    return null;
+  }
+  function owingParties() {
+    return buildParties().filter(function (p) { return p.balance > 0.004; })
+      .sort(function (a, b) { if (b.balance !== a.balance) return b.balance - a.balance; return a.name < b.name ? -1 : 1; });
+  }
+  function settledParties() {
+    return buildParties().filter(function (p) { return p.balance <= 0.004 && (p.payments.length || p.entries.length); })
+      .sort(function (a, b) { return a.name < b.name ? -1 : 1; });
+  }
+  function debtsTotalOut() { return Math.round(sum(owingParties(), function (p) { return p.balance; }) * 100) / 100; }
+  function partyLines(p) {
+    var lines = [];
+    p.entries.forEach(function (e) {
+      lines.push({ id: e.id, date: e.date, sort: String(e.date) + '1', text: lineDesc(e), credit: Number(e.total) || 0, payment: 0, settled: !!e.settled });
+    });
+    p.payments.forEach(function (pm) {
+      lines.push({ id: pm.id, date: pm.date, sort: String(pm.date) + '2', text: 'دفعة' + (pm.note ? ' · ' + pm.note : ''), credit: 0, payment: Number(pm.amount) || 0, settled: false });
+    });
+    lines.sort(function (a, b) { return a.sort < b.sort ? -1 : (a.sort > b.sort ? 1 : 0); });
+    return lines;
+  }
+  function linesHtml(p, withDel) {
+    var ls = partyLines(p);
+    if (!ls.length) return '<div class="empty">مفيش حركة على الحساب.</div>';
+    return ls.map(function (l) {
+      var val = l.payment ? ('−' + money(l.payment)) : ('+' + money(l.credit));
+      return '<div class="stmt-line">' +
+        '<span class="d">' + dmy(l.date) + '</span>' +
+        '<span class="t">' + esc(l.text) + (l.settled ? ' <span class="tag">مسددة</span>' : '') + '</span>' +
+        '<span class="v ' + (l.payment ? 'dr' : 'cr') + '">' + val + '</span>' +
+        (withDel && l.payment ? '<button class="pay-del" data-del-pay="' + esc(l.id) + '" aria-label="امسح الدفعة">✕</button>' : '') +
+        '</div>';
+    }).join('');
+  }
+
+  function renderDebtOut() {
+    var list = owingParties(), done = settledParties();
+    $('#debt-title').textContent = 'الديون';
+    $('#debt-sub').textContent = 'إجمالي اللي ليك عند الناس';
+    $('#debt-total').textContent = money(debtsTotalOut());
+    $('#debt-note').textContent = list.length ? (list.length + ' ' + 'عميل عليه فلوس' + (done.length ? ' · ' + done.length + ' مسددين' : '')) : 'مفيش فلوس آجلة عند الناس.';
+    $('#debt-list').innerHTML = list.length ? list.map(function (p) {
+      return '<div class="party-row">' +
+        '<div class="party-main" data-party="' + esc(p.key) + '">' +
+          '<div class="party-name">' + esc(p.name) + '</div>' +
+          '<div class="party-sub">آجل ' + money(p.credit) + ' · مدفوع ' + money(p.paid) + '</div>' +
+        '</div>' +
+        '<div class="party-amt">' + money(p.balance) + '</div>' +
+        '<button class="btn-pay" data-pay="' + esc(p.key) + '">دفعة</button>' +
+        '</div>';
+    }).join('') : '<div class="empty">' + 'مفيش فلوس آجلة عند الناس.' + '</div>';
+    var card = $('#debt-settled-card');
+    if (card) {
+      card.hidden = !done.length;
+      $('#debt-settled').innerHTML = done.map(function (p) {
+        return '<div class="party-row">' +
+          '<div class="party-main" data-party="' + esc(p.key) + '">' +
+            '<div class="party-name">' + esc(p.name) + '</div>' +
+            '<div class="party-sub">آجل ' + money(p.credit) + ' · مدفوع ' + money(p.paid) + '</div>' +
+          '</div>' +
+          '<div class="party-amt done">مسدد</div>' +
+          '<button class="btn-pay" data-stmt="' + esc(p.key) + '">كشف</button>' +
+          '</div>';
+      }).join('');
+    }
+  }
+
+  function openParty(key) {
+    var p = partyByKey(key);
+    if (!p) return;
+    openPartyKey = key;
+    $('#party-title').textContent = p.name;
+    $('#party-credit').textContent = money(p.credit);
+    $('#party-paid').textContent = money(p.paid);
+    $('#party-balance').textContent = money(p.balance);
+    $('#party-lines').innerHTML = linesHtml(p, true);
+    $('#party-backdrop').hidden = false;
+    document.body.style.overflow = 'hidden';
+  }
+  function closeParty() { $('#party-backdrop').hidden = true; document.body.style.overflow = ''; }
+
+  function openPay(key) {
+    var p = partyByKey(key);
+    if (!p) return;
+    payKey = key;
+    $('#pay-who').textContent = p.name + ' · الباقي ' + money(p.balance);
+    $('#pay-amount').value = p.balance > 0 ? p.balance : '';
+    $('#pay-date').value = today();
+    $('#pay-note').value = '';
+    $('#pay-error').hidden = true;
+    $('#pay-backdrop').hidden = false;
+    document.body.style.overflow = 'hidden';
+  }
+  function closePay() { $('#pay-backdrop').hidden = true; document.body.style.overflow = ''; }
+  function submitPay(ev) {
+    ev.preventDefault();
+    var amt = Number($('#pay-amount').value);
+    if (!isFinite(amt) || amt <= 0) { $('#pay-error').textContent = 'اكتب مبلغ الدفعة.'; $('#pay-error').hidden = false; return; }
+    state.payments = state.payments || [];
+    state.payments.push({ id: uid(), date: $('#pay-date').value || today(), party: payKey, amount: Math.round(amt * 100) / 100, note: $('#pay-note').value.trim() });
+    save(); closePay();
+    if (openPartyKey === payKey) openParty(payKey);
+    render();
+    toast('الدفعة اتسجلت');
+  }
+  function askDeletePayment(id) {
+    if (pendingPayDel !== id) { pendingPayDel = id; toast('اضغط ✕ تاني عشان تمسح الدفعة'); return; }
+    state.payments = (state.payments || []).filter(function (x) { return x.id !== id; });
+    pendingPayDel = ''; save();
+    if (openPartyKey) openParty(openPartyKey);
+    render();
+    toast('الدفعة اتمسحت');
+  }
+
+  function openStatement(key) {
+    stmtKey = key;
+    closeParty();
+    show('statement');
+    renderStatement();
+  }
+  function renderStatement() {
+    var p = partyByKey(stmtKey);
+    if (!p) {
+      $('#stmt-name').textContent = '—';
+      $('#stmt-lines').innerHTML = '<div class="empty">مفيش بيانات.</div>';
+      return;
+    }
+    $('#stmt-name').textContent = p.name;
+    $('#stmt-date').textContent = 'التاريخ ' + dmy(today());
+    $('#stmt-lines').innerHTML = linesHtml(p, false);
+    $('#stmt-credit').textContent = money(p.credit);
+    $('#stmt-paid').textContent = money(p.paid);
+    $('#stmt-due').textContent = money(p.balance);
+    $('#stmt-due2').textContent = money(p.balance);
+    $('#stmt-state').textContent = p.balance > 0 ? 'الباقي على العميل' : 'الحساب مسدد بالكامل';
+    $('#stmt-foot').textContent = 'كشف حساب من التطبيق · ' + dmy(today());
+  }
+  function bindDebts() {
+    document.addEventListener('click', function (ev) {
+      var party = ev.target.closest('[data-party]');
+      if (party) { openParty(party.getAttribute('data-party')); return; }
+      var pay = ev.target.closest('[data-pay]');
+      if (pay) { openPay(pay.getAttribute('data-pay')); return; }
+      var stm = ev.target.closest('[data-stmt]');
+      if (stm) { openStatement(stm.getAttribute('data-stmt')); return; }
+      var delp = ev.target.closest('[data-del-pay]');
+      if (delp) { askDeletePayment(delp.getAttribute('data-del-pay')); return; }
+    });
+    $('#party-close').addEventListener('click', closeParty);
+    $('#party-pay').addEventListener('click', function () { closeParty(); openPay(openPartyKey); });
+    $('#party-stmt').addEventListener('click', function () { openStatement(openPartyKey); });
+    $('#pay-close').addEventListener('click', closePay);
+    $('#pay-cancel').addEventListener('click', closePay);
+    $('#pay-form').addEventListener('submit', submitPay);
+    $('#pay-backdrop').addEventListener('click', function (ev) { if (ev.target === this) closePay(); });
+    $('#party-backdrop').addEventListener('click', function (ev) { if (ev.target === this) closeParty(); });
+    $('#stmt-back').addEventListener('click', function () { show('debt'); });
+    $('#stmt-back2').addEventListener('click', function () { show('debt'); });
+    $('#stmt-print').addEventListener('click', function () { window.print(); });
   }
 
   /* ---------------- render ---------------- */
@@ -741,6 +955,7 @@
   }
 
   /* ---------------- boot ---------------- */
+  bindDebts();
   bind();
   render();
   show('home');
