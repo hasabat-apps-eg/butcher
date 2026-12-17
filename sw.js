@@ -1,5 +1,5 @@
 /* حسابات جزاره الإمبراطور - service worker (offline shell) */
-const CACHE = 'embrator-v3';
+const CACHE = 'embrator-v4';
 const ASSETS = [
   './',
   './index.html',
