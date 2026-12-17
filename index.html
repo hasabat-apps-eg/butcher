@@ -186,6 +186,10 @@
       <h1 id="debt-title">الديون</h1>
       <button class="link-btn" data-goto="home">‹ الرئيسية</button>
     </div>
+    <div class="seg" id="debt-switch">
+      <button type="button" class="seg-btn on" data-debt="out">ليك عند الناس</button>
+      <button type="button" class="seg-btn" data-debt="in">عليك للموردين</button>
+    </div>
     <div class="balance-card small">
       <div class="balance-head"><span id="debt-sub">إجمالي اللي ليك عند الناس</span></div>
       <div class="balance-value" id="debt-total">0.00</div>
@@ -357,7 +361,7 @@
     <div class="card" id="stmt-card">
       <div class="stmt-head">
         <div class="shop">حسابات جزاره الإمبراطور</div>
-        <div class="kind">كشف حساب عميل · بضاعة آجلة</div>
+        <div class="kind" id="stmt-kind">كشف حساب عميل · بضاعة آجلة</div>
       </div>
       <div class="stmt-party"><b id="stmt-name">—</b><span id="stmt-date">—</span></div>
       <div class="stmt-lines" id="stmt-lines"></div>
@@ -388,6 +392,7 @@
         <div class="mini"><span>مدفوع</span><b id="party-paid">0.00</b></div>
         <div class="mini profit"><span>الباقي</span><b id="party-balance">0.00</b></div>
       </div>
+      <p class="party-hint" id="party-hint" hidden></p>
       <div class="card-head" style="margin:14px 0 6px"><h2>الحركة</h2></div>
       <div class="stmt-lines" id="party-lines"></div>
     </div>
