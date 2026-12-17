@@ -372,6 +372,10 @@ main { padding: 16px 14px 8px; max-width: 640px; margin: 0 auto; }
 .stmt-close span { font-size: 13px; font-weight: 700; color: var(--navy); }
 .stmt-close b { font-size: 19px; color: var(--red); direction: ltr; font-variant-numeric: tabular-nums; }
 .stmt-foot { margin-top: 10px; text-align: center; font-size: 11px; color: var(--muted); }
+.seg { display: flex; gap: 6px; background: #EFE7D8; border-radius: 13px; padding: 4px; margin-bottom: 10px; }
+.seg-btn { flex: 1 1 0; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 700; padding: 9px 6px; border-radius: 10px; cursor: pointer; }
+.seg-btn.on { background: #fff; color: var(--navy); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.party-hint { margin: 10px 0 0; padding: 9px 12px; border-radius: 12px; background: #FFF4D9; border: 1px solid #EAD08C; color: var(--navy); font-size: 13px; font-weight: 700; text-align: center; }
 @media print {
   .stmt-actions { display: none !important; }
   #stmt-card { box-shadow: none; border-color: #ccc; }
