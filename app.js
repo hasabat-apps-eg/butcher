@@ -170,6 +170,13 @@
     $('#home-month-sales').textContent = money(mon.sales);
     $('#home-month-exp').textContent = money(mon.exp);
     $('#home-month-profit').textContent = money(mon.profit);
+    $('#home-bal-credit-out').textContent = money(debtsTotalOut());
+    $('#home-bal-credit-in').textContent = money(debtsTotal('in'));
+    $('#home-bal-stock').textContent = money(stockValue());
+    var cs = cashSummary();
+    var cashEl = $('#home-bal-cash');
+    cashEl.textContent = money(cs.net);
+    cashEl.className = cs.net < 0 ? 'neg' : '';
     $('#home-credit-out').textContent = money(debtsTotalOut());
     $('#home-credit-in').textContent = money(debtsTotal('in'));
 
@@ -634,6 +641,42 @@
   }
   function debtsTotal(side) { return Math.round(sum(owingParties(side), function (p) { return p.balance; }) * 100) / 100; }
   function debtsTotalOut() { return debtsTotal('out'); }
+
+  /* ---------------- الكاش في الإيد والبضاعة في المخزن (من أول يوم) ---------------- */
+  function cashSummary() {
+    var cashIn = 0, cashOut = 0;
+    listOf('sales').forEach(function (e) {
+      if (e.pay === 'آجل') { if (e.settled) cashIn += Number(e.total) || 0; }
+      else cashIn += Number(e.total) || 0;
+    });
+    listOf('purchases').forEach(function (e) {
+      if (e.pay === 'آجل') { if (e.settled) cashOut += Number(e.total) || 0; }
+      else cashOut += Number(e.total) || 0;
+    });
+    (state.payments || []).forEach(function (pm) {
+      if (paySideOf(pm) === 'in') cashOut += Number(pm.amount) || 0;
+      else cashIn += Number(pm.amount) || 0;
+    });
+    listOf('expenses').forEach(function (e) { cashOut += Number(e.amount) || 0; });
+    return { cashIn: cashIn, cashOut: cashOut, net: Math.round((cashIn - cashOut) * 100) / 100 };
+  }
+  function stockValue() {
+    var v = 0;
+    state.items.forEach(function (item) {
+      var q = 0, val = 0;
+      listOf('purchases').forEach(function (e) {
+        if (e.item !== item) return;
+        q += Number(e.qty) || 0;
+        val += Number(e.total) || 0;
+      });
+      if (!(q > 0)) return;
+      var sold = 0;
+      listOf('sales').forEach(function (e) { if (e.item === item) sold += Number(e.qty) || 0; });
+      var left = q - sold;
+      if (left > 0) v += left * (val / q);
+    });
+    return Math.round(v * 100) / 100;
+  }
   function partyLines(p, side) {
     var lines = [];
     p.entries.forEach(function (e) {
